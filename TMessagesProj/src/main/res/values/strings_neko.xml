@@ -226,6 +226,10 @@
     <string name="UpdateFailedToInstall">Failed to install update: %d</string>
     <string name="ExportSession">Export Session</string>
     <string name="SessionQR">Session QR</string>
+    <string name="SessionLogin">Session Login</string>
+    <string name="SessionLoginHint">Paste a Telethon Session String exported from your account. A manual custom API (API ID and API Hash) is required.</string>
+    <string name="SessionLoginInvalid">Invalid Telethon Session String</string>
+    <string name="SessionLoginCustomApiRequired">Session Login requires a custom API (API ID and API Hash). Set a manual custom API first, then restart the app when prompted.</string>
     <string name="CreateSessionQR">Create Session QR</string>
     <string name="PassQR">Passkey QR</string>
     <string name="CreatePassQR">Create Passkey QR</string>

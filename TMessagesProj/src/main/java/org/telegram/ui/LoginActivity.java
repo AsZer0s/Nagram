@@ -240,6 +240,8 @@ import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.passkey.LoginQrScanner;
+import tw.nekomimi.nekogram.session.SessionQr;
+import tw.nekomimi.nekogram.session.TelethonSession;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.ui.EditTextAutoFill;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -435,6 +437,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private static final int menu_qr_login = 8;
     private static final int menu_passkey_login = 9;
     private static final int menu_passkey_qr = 10;
+    private static final int menu_session_login = 11;
 
     TLRPC.TL_auth_exportLoginToken exportLoginTokenRequest = null;
     AlertDialog exportLoginTokenProgress = null;
@@ -853,6 +856,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 .setContentDescription(LocaleController.getString(R.string.PassQR));
         menu.addSubItem(menu_custom_api, R.drawable.baseline_vpn_key_24, LocaleController.getString(R.string.CustomApi))
                 .setContentDescription(LocaleController.getString(R.string.CustomApi));
+        menu.addSubItem(menu_session_login, R.drawable.baseline_vpn_key_24, LocaleController.getString(R.string.SessionLogin))
+                .setContentDescription(LocaleController.getString(R.string.SessionLogin));
         menu.addSubItem(menu_custom_dc, R.drawable.msg_retry, LocaleController.getString(R.string.CustomBackend))
                 .setContentDescription(LocaleController.getString(R.string.CustomBackend));
 
@@ -875,35 +880,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     phoneView.requestPasskey(true, true);
                 }
             } else if (id == menu_passkey_qr) {
-                LoginQrScanner.showScanner(this, (authorization, err) -> {
-                    if ("CANCELLED".equals(err)) return;
-                    if (authorization instanceof TLRPC.TL_auth_authorization) {
-                        onAuthSuccess((TLRPC.TL_auth_authorization) authorization);
-                        return;
-                    }
-                    if (err != null && err.contains("SESSION_PASSWORD_NEEDED")) {
-                        var req = new TL_account.getPassword();
-                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            showDoneButton(false, true);
-                            if (error == null) {
-                                var password = (TL_account.Password) response;
-                                if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
-                                    AlertsCreator.showUpdateAppAlert(getParentActivity(), getString(R.string.UpdateAppAlert), true);
-                                    return;
-                                }
-                                var bundle = new Bundle();
-                                var data = new SerializedData(password.getObjectSize());
-                                password.serializeToStream(data);
-                                bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
-                                setPage(VIEW_PASSWORD, true, bundle, false);
-                            } else {
-                                needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
-                            }
-                        }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
-                    } else {
-                        BulletinFactory.of(slideViewsContainer, null).showForError(err);
-                    }
-                });
+                LoginQrScanner.showScanner(this, this::handleImportedSessionAuth);
+            } else if (id == menu_session_login) {
+                doSessionLogin();
             } else if (id == menu_custom_dc) {
                 PhoneView phoneView = (PhoneView)views[VIEW_PHONE_INPUT];
                 if (phoneView.testBackendCheckBox != null) {
@@ -10818,14 +10797,104 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    private void handleImportedSessionAuth(TLRPC.auth_Authorization authorization, String err) {
+        if ("CANCELLED".equals(err)) return;
+        if (authorization instanceof TLRPC.TL_auth_authorization) {
+            onAuthSuccess((TLRPC.TL_auth_authorization) authorization);
+            return;
+        }
+        if (err != null && err.contains("SESSION_PASSWORD_NEEDED")) {
+            var req = new TL_account.getPassword();
+            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                showDoneButton(false, true);
+                if (error == null) {
+                    var password = (TL_account.Password) response;
+                    if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
+                        AlertsCreator.showUpdateAppAlert(getParentActivity(), getString(R.string.UpdateAppAlert), true);
+                        return;
+                    }
+                    var bundle = new Bundle();
+                    var data = new SerializedData(password.getObjectSize());
+                    password.serializeToStream(data);
+                    bundle.putString("password", Utilities.bytesToHex(data.toByteArray()));
+                    setPage(VIEW_PASSWORD, true, bundle, false);
+                } else {
+                    needShowAlert(getString(R.string.RestorePasswordNoEmailTitle), error.text);
+                }
+            }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+        } else {
+            BulletinFactory.of(slideViewsContainer, null).showForError(err != null ? err : getString(R.string.ErrorOccurred));
+        }
+    }
+
+    public void doSessionLogin() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        boolean hasCustomApi = NekoXConfig.customApi > 2 && NekoXConfig.customAppId != 0 && !TextUtils.isEmpty(NekoXConfig.customAppHash);
+        if (!hasCustomApi) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(LocaleController.getString(R.string.SessionLogin));
+            builder.setMessage(LocaleController.getString(R.string.SessionLoginCustomApiRequired));
+            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            builder.setPositiveButton(LocaleController.getString(R.string.CustomApi), (dialog, which) -> doCustomApi(true));
+            builder.show();
+            return;
+        }
+
+        BottomBuilder builder = new BottomBuilder(getParentActivity());
+        builder.addTitle(LocaleController.getString(R.string.SessionLogin), true, LocaleController.getString(R.string.SessionLoginHint));
+        EditText input = builder.addEditText("Telethon Session String");
+        input.setSingleLine(false);
+        input.setMinLines(3);
+        input.setMaxLines(5);
+
+        try {
+            ClipboardManager clipboardManager = (ClipboardManager) getParentActivity().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboardManager != null && clipboardManager.hasPrimaryClip() && clipboardManager.getPrimaryClip() != null
+                    && clipboardManager.getPrimaryClip().getItemCount() > 0) {
+                CharSequence clip = clipboardManager.getPrimaryClip().getItemAt(0).getText();
+                if (clip != null) {
+                    TelethonSession.parse(clip.toString());
+                    input.setText(clip);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+
+        builder.addCancelButton();
+        builder.addButton(LocaleController.getString(R.string.SessionLogin), true, false, (it) -> {
+            TelethonSession.SessionData sessionData;
+            try {
+                sessionData = TelethonSession.parse(input.getText() != null ? input.getText().toString() : null);
+            } catch (Exception e) {
+                AlertUtil.showToast(LocaleController.getString(R.string.SessionLoginInvalid));
+                input.requestFocus();
+                AndroidUtilities.showKeyboard(input);
+                return Unit.INSTANCE;
+            }
+            builder.dismiss();
+            SessionQr.importTelethonSession(getParentActivity(), currentAccount, sessionData, this::handleImportedSessionAuth);
+            return Unit.INSTANCE;
+        });
+        builder.show();
+        input.requestFocus();
+        AndroidUtilities.showKeyboard(input);
+    }
+
     public void doCustomApi() {
-        AtomicInteger targetApi = new AtomicInteger(NekoXConfig.customApi);
+        doCustomApi(false);
+    }
+
+    public void doCustomApi(boolean preferManualInput) {
+        int initialApi = preferManualInput && NekoXConfig.customApi <= 2 ? 3 : NekoXConfig.customApi;
+        AtomicInteger targetApi = new AtomicInteger(initialApi);
         BottomBuilder builder = new BottomBuilder(getParentActivity());
         EditText[] inputs = new EditText[2];
         builder.addTitle(LocaleController.getString(R.string.CustomApi),
                 true,
                 LocaleController.getString(R.string.UseCustomApiNotice));
-        builder.addRadioItem(LocaleController.getString(R.string.CustomApiNo), NekoXConfig.customApi == -1 || NekoXConfig.customApi == 0, (cell) -> {
+        builder.addRadioItem(LocaleController.getString(R.string.CustomApiNo), initialApi == -1 || initialApi == 0, (cell) -> {
             targetApi.set(0);
             builder.doRadioCheck(cell);
             for (EditText input : inputs) {
@@ -10833,7 +10902,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             return Unit.INSTANCE;
         });
-        builder.addRadioItem(LocaleController.getString(R.string.CustomApiOfficial), NekoXConfig.customApi == 1, (cell) -> {
+        builder.addRadioItem(LocaleController.getString(R.string.CustomApiOfficial), initialApi == 1, (cell) -> {
             targetApi.set(1);
             builder.doRadioCheck(cell);
             for (EditText input : inputs) {
@@ -10841,7 +10910,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             return Unit.INSTANCE;
         });
-        builder.addRadioItem(LocaleController.getString(R.string.CustomApiTGX), NekoXConfig.customApi == 2, (cell) -> {
+        builder.addRadioItem(LocaleController.getString(R.string.CustomApiTGX), initialApi == 2, (cell) -> {
             targetApi.set(2);
             builder.doRadioCheck(cell);
             for (EditText input : inputs) {
@@ -10849,7 +10918,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
             return Unit.INSTANCE;
         });
-        builder.addRadioItem(LocaleController.getString(R.string.CustomApiInput), NekoXConfig.customApi > 2, (cell) -> {
+        builder.addRadioItem(LocaleController.getString(R.string.CustomApiInput), initialApi > 2, (cell) -> {
             targetApi.set(3);
             builder.doRadioCheck(cell);
             for (EditText input : inputs) {
@@ -10901,7 +10970,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             public void afterTextChanged(Editable s) {
             }
         });
-        if (NekoXConfig.customApi <= 2) {
+        if (initialApi <= 2) {
             for (EditText input : inputs) {
                 input.setVisibility(View.GONE);
             }

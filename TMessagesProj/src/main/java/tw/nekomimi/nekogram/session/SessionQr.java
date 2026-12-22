@@ -131,7 +131,7 @@ public class SessionQr {
         });
     }
 
-    private static void importAuthKey(int currentAccount, boolean testBackend, int dcId, byte[] authKey, Utilities.Callback2<TLRPC.auth_Authorization, String> done) {
+    public static void importAuthKey(int currentAccount, boolean testBackend, int dcId, byte[] authKey, Utilities.Callback2<TLRPC.auth_Authorization, String> done) {
         var currentTestBackend = ConnectionsManager.getInstance(currentAccount).isTestBackend();
         if (currentTestBackend != testBackend) {
             ConnectionsManager.getInstance(currentAccount).switchBackend(false);
@@ -147,6 +147,10 @@ public class SessionQr {
             }
             //noinspection unchecked
             var res = (Vector<TLRPC.User>) response;
+            if (res == null || res.objects.isEmpty()) {
+                done.run(null, LocaleController.getString(R.string.ErrorOccurred));
+                return;
+            }
             var user = res.objects.get(0);
 
             var fakeAuthorization = new TLRPC.TL_auth_authorization();
@@ -154,5 +158,43 @@ public class SessionQr {
 
             done.run(fakeAuthorization, null);
         }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+    }
+
+    public static void importTelethonSession(Context context, int currentAccount, TelethonSession.SessionData sessionData, Utilities.Callback2<TLRPC.auth_Authorization, String> done) {
+        var progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
+        progressDialog.showDelayed(500);
+        var userConfig = UserConfig.getInstance(currentAccount);
+        boolean wasActivated = userConfig.isClientActivated();
+        importAuthKey(currentAccount, false, sessionData.dcId(), sessionData.authKey(), (authorization, error) -> {
+            progressDialog.dismiss();
+            if (authorization == null || authorization.user == null) {
+                done.run(authorization, error);
+                return;
+            }
+            long userId = authorization.user.id;
+            boolean duplicate = false;
+            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                var config = UserConfig.getInstance(a);
+                if (config.isClientActivated() && config.getClientUserId() == userId) {
+                    if (a != currentAccount || wasActivated) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+            }
+            if (duplicate) {
+                if (!wasActivated) {
+                    ConnectionsManager.getInstance(currentAccount).cleanup(false);
+                }
+                var builder = new AlertDialog.Builder(context);
+                builder.setTitle(LocaleController.getString(R.string.AppName));
+                builder.setMessage(LocaleController.getString(R.string.AccountAlreadyLoggedIn));
+                builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+                builder.show();
+                done.run(null, "CANCELLED");
+                return;
+            }
+            done.run(authorization, null);
+        });
     }
 }

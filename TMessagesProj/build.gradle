@@ -213,6 +213,9 @@ android {
                         return true
                     }
                 }
+                if (!nativeTarget.isBlank()) {
+                    abiFilters nativeTarget
+                }
                 targets 'tmessages.49', 'twidget'
             }
         }

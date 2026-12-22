@@ -226,6 +226,10 @@
     <string name="UpdateFailedToInstall">无法安装更新：%d</string>
     <string name="ExportSession">导出会话</string>
     <string name="SessionQR">会话二维码</string>
+    <string name="SessionLogin">Session登录</string>
+    <string name="SessionLoginHint">粘贴从账号导出的 Telethon Session String（StringSession）。此方式需要使用手动设置的自定义 API（API ID 和 API Hash）。</string>
+    <string name="SessionLoginInvalid">无效的 Telethon Session String</string>
+    <string name="SessionLoginCustomApiRequired">Session登录需要先设置自定义 API（API ID 和 API Hash）。请先选择「手动输入」配置，并按提示重启应用使其生效。</string>
     <string name="CreateSessionQR">创建会话二维码</string>
     <string name="PassQR">通行密钥二维码</string>
     <string name="CreatePassQR">创建通行密钥二维码</string>

@@ -226,6 +226,10 @@
     <string name="UpdateFailedToInstall">Failed to install update: %d</string>
     <string name="ExportSession">Export Session</string>
     <string name="SessionQR">Session QR</string>
+    <string name="SessionLogin">Session登入</string>
+    <string name="SessionLoginHint">貼上從帳號匯出的 Telethon Session String（StringSession）。此方式需要使用手動設定的自訂 API（API ID 和 API Hash）。</string>
+    <string name="SessionLoginInvalid">無效的 Telethon Session String</string>
+    <string name="SessionLoginCustomApiRequired">Session登入需要先設定自訂 API（API ID 和 API Hash）。請先選擇「手動輸入」配置，並按提示重新啟動應用以使其生效。</string>
     <string name="CreateSessionQR">Create Session QR</string>
     <string name="PassQR">Passkey QR</string>
     <string name="CreatePassQR">Create Passkey QR</string>
