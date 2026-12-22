@@ -167,11 +167,12 @@ public class SessionQr {
         boolean wasActivated = userConfig.isClientActivated();
         importAuthKey(currentAccount, false, sessionData.dcId(), sessionData.authKey(), (authorization, error) -> {
             progressDialog.dismiss();
-            if (authorization == null || authorization.user == null) {
+            if (!(authorization instanceof TLRPC.TL_auth_authorization)
+                    || ((TLRPC.TL_auth_authorization) authorization).user == null) {
                 done.run(authorization, error);
                 return;
             }
-            long userId = authorization.user.id;
+            long userId = ((TLRPC.TL_auth_authorization) authorization).user.id;
             boolean duplicate = false;
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 var config = UserConfig.getInstance(a);
