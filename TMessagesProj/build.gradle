@@ -216,6 +216,9 @@ android {
                 if (!nativeTarget.isBlank()) {
                     abiFilters nativeTarget
                 }
+                if (nagram_build_args != null && nagram_build_args.contains("skip_sign_check")) {
+                    arguments += "-DSKIP_SIGN_CHECK=ON"
+                }
                 targets 'tmessages.49', 'twidget'
             }
         }

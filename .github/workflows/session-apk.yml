@@ -40,25 +40,20 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           echo "ndk.dir=${ANDROID_HOME}/ndk/27.2.12479018" >> local.properties
       - name: Configure Gradle and CI signing
+        env:
+          CI_KEYSTORE_BASE64: ${{ secrets.CI_KEYSTORE_BASE64 }}
+          CI_KEYSTORE_PASS: ${{ secrets.CI_KEYSTORE_PASS }}
         run: |
           sed -i "s/2000000000000/$(date +%s%N | cut -c1-13)/g" gradle.properties
-          STORE_PASS="nagramci$(date +%s)"
           rm -f TMessagesProj/release.keystore
-          keytool -genkeypair -v \
-            -keystore TMessagesProj/release.keystore \
-            -alias nagram \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -storepass "$STORE_PASS" \
-            -keypass "$STORE_PASS" \
-            -dname "CN=Nagram CI, OU=CI, O=Nagram"
+          echo "$CI_KEYSTORE_BASE64" | base64 --decode > TMessagesProj/release.keystore
           {
-            echo "KEYSTORE_PASS=$STORE_PASS"
+            echo "KEYSTORE_PASS=$CI_KEYSTORE_PASS"
             echo "ALIAS_NAME=nagram"
-            echo "ALIAS_PASS=$STORE_PASS"
+            echo "ALIAS_PASS=$CI_KEYSTORE_PASS"
             echo "TELEGRAM_APP_ID=11535358"
             echo "TELEGRAM_APP_HASH=33d372962fadb01df47e6ceed4e33cd6"
+            echo "NAGRAM_BUILD_ARGS=skip_sign_check"
           } >> local.properties
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6

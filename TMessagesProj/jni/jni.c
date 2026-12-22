@@ -26,9 +26,11 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 		return -1;
 	}
 
+#ifndef SKIP_SIGN_CHECK
     if (verifySign(env) != JNI_OK) {
         return JNI_ERR;
     }
+#endif
 
     if (videoOnJNILoad(vm, env) != JNI_TRUE) {
         return -1;

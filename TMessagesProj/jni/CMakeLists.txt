@@ -326,6 +326,10 @@ target_include_directories(${NATIVE_LIB} PUBLIC
         td/tde2e/td/e2e
 )
 
+if (SKIP_SIGN_CHECK)
+    target_compile_definitions(${NATIVE_LIB} PRIVATE SKIP_SIGN_CHECK=1)
+endif()
+
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,-z,common-page-size=16384")
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
