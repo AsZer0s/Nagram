@@ -31,6 +31,17 @@ public class TelethonSession {
             }
         }
         String b64 = compact.toString().replace('+', '-').replace('/', '_');
+        if (b64.startsWith("1") && b64.length() > 1) {
+            try {
+                return decodeSession(b64.substring(1));
+            } catch (IllegalArgumentException ignored) {
+                // Fall through to unprefixed decoding
+            }
+        }
+        return decodeSession(b64);
+    }
+
+    private static SessionData decodeSession(String b64) {
         while (b64.endsWith("=")) {
             b64 = b64.substring(0, b64.length() - 1);
         }

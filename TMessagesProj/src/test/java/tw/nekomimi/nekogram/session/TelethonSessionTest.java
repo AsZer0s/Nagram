@@ -39,6 +39,18 @@ public class TelethonSessionTest {
     }
 
     @Test
+    public void parseTelethonVersionPrefixedSession() {
+        byte[] raw = buildRaw(1, new byte[]{(byte) 149, (byte) 154, (byte) 170, 44}, 443, 3);
+        String telethonString = "1" + Base64.getUrlEncoder().encodeToString(raw);
+        assertEquals(353, telethonString.length());
+
+        TelethonSession.SessionData data = TelethonSession.parse(telethonString);
+        assertEquals(1, data.dcId());
+        assertEquals(443, data.port());
+        assertEquals(raw[7] & 0xFF, data.authKey()[0] & 0xFF);
+    }
+
+    @Test
     public void parseWithoutPaddingAndWrapped() {
         byte[] raw = buildRaw(4, new byte[]{91, 108, 56, (byte) 153}, 80, 5);
         String encoded = Base64.getUrlEncoder().encodeToString(raw).replace("=", "");
